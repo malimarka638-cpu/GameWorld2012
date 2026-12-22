@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Giriş yap</title>
+<style>
+  :root{--bg:#eef3f1;--kart:#fff;--yazi:#14322a;--cizgi:#b7ccc4;--ana:#146b50}
+  @media (prefers-color-scheme:dark){:root{--bg:#0f1f1a;--kart:#172d26;--yazi:#e4f0eb;--cizgi:#355247;--ana:#2f9c78}}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:var(--bg);color:var(--yazi);font-family:system-ui,sans-serif}
+  main{width:100%;max-width:360px;background:var(--kart);padding:28px;border-radius:12px}
+  h1{margin:0 0 20px;font-size:26px}
+  label{display:block;margin-bottom:14px}
+  input,button{width:100%;padding:13px;margin-top:6px;font:inherit;border-radius:8px}
+  input{border:1px solid var(--cizgi);background:transparent;color:inherit}
+  button{border:1px solid var(--ana);background:var(--ana);color:#fff;cursor:pointer}
+  button.ikinci{background:transparent;color:inherit}
+  #mesaj{min-height:1.4em;margin:14px 0 0}
+</style>
+</head>
+<body>
+<main>
+  <form id="form">
+    <h1>Giriş yap</h1>
+    <label>E-posta <input id="email" type="email" autocomplete="email" required></label>
+    <label>Şifre <input id="sifre" type="password" autocomplete="current-password" minlength="6" required></label>
+    <button>Giriş yap</button>
+    <button type="button" id="kayit" class="ikinci">Kayıt ol</button>
+  </form>
+  <div id="panel" hidden>
+    <h1>Hoş geldin</h1>
+    <p id="kim"></p>
+    <button id="cikis">Çıkış yap</button>
+  </div>
+  <p id="mesaj" role="status"></p>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db = supabase.createClient(
+  'https://qbkgqfhxfrlyxatwhtga.supabase.co',
+  'sb_publishable_iXqlSoUOgMdp6cRuc53zLQ_reV_0f0F'
+);
+const $ = id => document.getElementById(id);
+const yaz = t => $('mesaj').textContent = t;
+const bilgi = () => ({ email: $('email').value, password: $('sifre').value });
+
+db.auth.onAuthStateChange((olay, oturum) => {
+  $('form').hidden = !!oturum;
+  $('panel').hidden = !oturum;
+  $('kim').textContent = oturum ? oturum.user.email : '';
+});
+
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  yaz('Bekle…');
+  const { error } = await db.auth.signInWithPassword(bilgi());
+  yaz(error ? 'Giriş olmadı: ' + error.message : '');
+};
+
+$('kayit').onclick = async () => {
+  if (!$('form').reportValidity()) return;
+  yaz('Bekle…');
+  const { data, error } = await db.auth.signUp({
+    ...bilgi(),
+    options: { emailRedirectTo: location.href.split('#')[0] }
+  });
+  if (error) yaz('Kayıt olmadı: ' + error.message);
+  else yaz(data.session ? '' : 'Onay için e-postanı kontrol et.');
+};
+
+$('cikis').onclick = async () => { await db.auth.signOut(); yaz(''); };
+</script>
+</body>
+</html>
