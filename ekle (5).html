@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Hesabım</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--zemin:#0b0b18;--kart:#15152a;--cizgi:#2a2a4a;--yazi:#f1f1fb;--soluk:#9a9ac0;--mor:#7c5cff;--pembe:#e14eca;--gecis:linear-gradient(135deg,#7c5cff,#e14eca)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{color:var(--yazi);background:radial-gradient(circle at 15% -10%,#2b1b66 0,transparent 45%),radial-gradient(circle at 100% 0,#4a1650 0,transparent 35%),var(--zemin);background-attachment:fixed}
+input{width:100%;padding:12px 16px;border:1px solid var(--cizgi);border-radius:14px;font:inherit;background:#0f0f20;color:var(--yazi)}
+:focus-visible{outline:2px solid #b7a4ff;outline-offset:2px}
+body{font:17px/1.5 Inter,system-ui,sans-serif;max-width:480px;min-height:100vh;margin:auto;padding:20px}
+a{color:#b7a4ff;text-decoration:none;font-weight:600}
+form,section{margin-bottom:18px;padding:22px;background:var(--kart);border:1px solid var(--cizgi);border-radius:22px;box-shadow:0 14px 40px #0006}
+h1,h2{margin:0 0 14px;line-height:1.2}
+#merhaba{margin:18px 0;overflow-wrap:anywhere}
+input{margin:6px 0 14px}
+button{width:100%;font:600 1rem Inter,system-ui,sans-serif;padding:13px;margin:4px 0;border:1px solid transparent;border-radius:14px;background:var(--gecis);color:#fff;cursor:pointer}
+button:hover{filter:brightness(1.12)}
+button:disabled{opacity:.6;cursor:wait}
+button.ikinci{background:transparent;border-color:var(--mor);color:#c9bbff}
+ul{list-style:none;padding:0;margin:0}
+li{display:flex;align-items:center;gap:10px;background:#0f0f20;border:1px solid var(--cizgi);border-radius:14px;padding:10px 12px;margin-bottom:8px}
+li div{flex:1;min-width:0;overflow-wrap:anywhere}
+li small{display:block;color:var(--soluk);font-size:.8rem}
+li button{width:auto;margin:0;padding:8px 10px;font-size:.85rem}
+#durum{position:sticky;bottom:10px;background:#f1f1fb;color:#111827;border-radius:14px;padding:11px 16px;font-weight:600}
+#durum:empty{display:none}
+</style></head>
+<body><p><a href="index.html">← Siteye dön</a></p>
+
+<form id="g"><h1 id="baslik">Giriş yap</h1>
+<label id="adKutu" hidden>Takma ad<input id="kayitAd" autocomplete="nickname" minlength="3" maxlength="20"></label>
+<label>E-posta<input id="mail" type="email" autocomplete="username" required></label>
+<label>Şifre<input id="sifre" type="password" autocomplete="current-password" minlength="6" required></label>
+<button id="gonder">Giriş Yap</button>
+<button id="degis" type="button" class="ikinci">Hesabın yok mu? Kayıt ol</button></form>
+
+<form id="t" hidden><h1>Takma ad seç</h1>
+<label>Takma ad<input id="yeniAd" minlength="3" maxlength="20" required></label>
+<button>Kaydet</button></form>
+
+<h2 id="merhaba" hidden></h2>
+
+<form id="k" hidden><h2>Operatör ol</h2>
+<label>Operatör kodu<input id="kod" type="password" autocomplete="off" required></label>
+<button>Onayla</button></form>
+
+<form id="f" hidden><h2>Oyun ekle</h2>
+<label>Oyunun adı<input id="isim" required></label>
+<label>Oyun dosyası<input id="dosya" type="file" required></label>
+<button id="b">Ekle</button></form>
+
+<section id="y" hidden><h2>Kullanıcılar</h2>
+<input id="ara" type="search" placeholder="Takma ad veya e-posta ara" aria-label="Kullanıcı ara">
+<ul id="kisiler"></ul></section>
+
+<button id="cik" type="button" class="ikinci" hidden>Çıkış Yap</button>
+<p id="durum" role="status"></p>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="ayar.js"></script>
+<script>
+const $=id=>document.getElementById(id), yaz=m=>$('durum').textContent=m;
+const AD_KURALI=/^[A-Za-z0-9_ÇĞİÖŞÜçğıöşü]{3,20}$/;
+const AD_HATASI='Takma ad 3-20 karakter olmalı: harf, rakam veya _ (boşluk yok).';
+let kayit=false, KISILER=[], benimId=null;
+
+async function ekran(){
+  const oturum=db&&(await db.auth.getSession()).data.session;
+  benimId=oturum?oturum.user.id:null;
+  const p=oturum?await profilim():null;
+  const op=!!(p&&p.operator);
+  $('g').hidden=!!oturum;
+  $('t').hidden=!oturum||!!p;
+  $('merhaba').hidden=!p;
+  $('merhaba').textContent=p?'Merhaba, '+p.takma_ad+(op?' (operatör)':''):'';
+  $('k').hidden=!p||op;
+  $('f').hidden=$('y').hidden=!op;
+  $('cik').hidden=!oturum;
+  if(op) await listele(); else { KISILER=[]; goster(); }
+}
+
+async function listele(){
+  const {data,error}=await db.rpc('kullanicilar');
+  if(error) return yaz('Liste alınamadı: '+error.message);
+  KISILER=data;goster();
+}
+
+function goster(){
+  const q=$('ara').value.toLocaleLowerCase('tr');
+  $('kisiler').replaceChildren(...KISILER
+    .filter(k=>(k.takma_ad+' '+k.email).toLocaleLowerCase('tr').includes(q))
+    .map(k=>{
+      const li=document.createElement('li'),d=document.createElement('div'),s=document.createElement('small');
+      d.textContent=(k.operator?'⭐ ':'')+k.takma_ad;s.textContent=k.email;d.append(s);li.append(d);
+      if(k.id!==benimId){
+        const b=document.createElement('button');b.type='button';
+        b.textContent=k.operator?'Operatörlüğü al':'Operatör yap';
+        if(k.operator) b.className='ikinci';
+        b.onclick=()=>yetki(k,!k.operator,b);
+        li.append(b);
+      }
+      return li;
+    }));
+}
+
+async function yetki(k,yap,buton){
+  if(!yap&&!confirm(k.takma_ad+' operatörlükten çıkarılsın mı?')) return;
+  buton.disabled=true;
+  const {data,error}=await db.rpc('yetki_ver',{kullanici:k.id,yap});
+  if(error||data!=='ok') yaz('Yapılamadı. Sayfayı yenileyip tekrar dene.');
+  else yaz(k.takma_ad+(yap?' artık operatör.':' artık operatör değil.'));
+  await ekran();
+}
+
+async function adKaydet(ad){
+  const {data,error}=await db.rpc('takma_ad_sec',{ad});
+  if(error) return yaz('Takma ad kaydedilemedi: '+error.message);
+  if(data==='dolu') return yaz('Bu takma ad alınmış, başka bir tane seç.');
+  if(data!=='ok') return yaz(AD_HATASI);
+  yaz('');
+}
+
+$('degis').onclick=()=>{
+  kayit=!kayit;yaz('');
+  $('baslik').textContent=kayit?'Kayıt ol':'Giriş yap';
+  $('gonder').textContent=kayit?'Kayıt Ol':'Giriş Yap';
+  $('degis').textContent=kayit?'Zaten hesabın var mı? Giriş yap':'Hesabın yok mu? Kayıt ol';
+  $('adKutu').hidden=!kayit;$('kayitAd').required=kayit;
+  $('sifre').autocomplete=kayit?'new-password':'current-password';
+};
+
+$('g').onsubmit=async e=>{
+  e.preventDefault();
+  if(!db) return yaz('Giriş henüz ayarlanmadı.');
+  yaz('');
+  const email=$('mail').value.trim(), password=$('sifre').value, ad=$('kayitAd').value.trim();
+  if(kayit&&!AD_KURALI.test(ad)) return yaz(AD_HATASI);
+  $('gonder').disabled=true;
+  const {data,error}=kayit?await db.auth.signUp({email,password}):await db.auth.signInWithPassword({email,password});
+  $('gonder').disabled=false;
+  if(error) return yaz(kayit?'Kayıt olunamadı: '+error.message:'E-posta veya şifre yanlış.');
+  if(!data.session) return yaz('E-postana gelen bağlantıya tıkla, sonra giriş yap.');
+  if(kayit) await adKaydet(ad);
+  $('yeniAd').value=ad;$('sifre').value='';
+  ekran();
+};
+
+$('t').onsubmit=async e=>{
+  e.preventDefault();
+  await adKaydet($('yeniAd').value.trim());
+  ekran();
+};
+
+$('k').onsubmit=async e=>{
+  e.preventDefault();
+  const {data,error}=await db.rpc('kod_gir',{girilen:$('kod').value.trim()});
+  $('k').reset();
+  if(error) return yaz('Olmadı: '+error.message);
+  yaz({ok:'Artık operatörsün!',yanlis:'Kod yanlış.',engelli:'Operatörlüğün alınmış. Geri almak için bir operatöre başvur.',cok_deneme:'Çok fazla yanlış deneme. 1 saat sonra tekrar dene.'}[data]||'Olmadı.');
+  ekran();
+};
+
+$('ara').oninput=goster;
+$('cik').onclick=async()=>{await db.auth.signOut();$('g').reset();$('t').reset();$('f').reset();$('ara').value='';yaz('');ekran()};
+
+$('f').onsubmit=async e=>{
+  e.preventDefault();
+  const f=$('dosya').files[0];
+  if(f.size>50*1024*1024) return yaz('Dosya 50 MB’tan büyük.');
+  $('b').disabled=true;yaz('Yükleniyor…');
+  const yol=Date.now()+'-'+f.name.replace(/[^\w.-]/g,'_');
+  let {error}=await db.storage.from('oyunlar').upload(yol,f);
+  if(!error) ({error}=await db.from('oyunlar').insert({isim:$('isim').value.trim(),dosya:yol}));
+  $('b').disabled=false;
+  if(error) return yaz('Eklenemedi: '+error.message);
+  yaz('Eklendi!');$('f').reset();
+};
+ekran();
+</script></body></html>
